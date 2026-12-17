@@ -5,6 +5,9 @@ STATS_USER_EMAIL environment variable. It never returns task titles,
 descriptions, tags or ids. If STATS_USER_EMAIL is unset the endpoint is off
 and answers 404.
 
+GET /api/stats returns one all-time number for the same user: how many tasks
+they have completed. It shares the settings, cache and rate limit below.
+
 Config (environment variables):
     STATS_USER_EMAIL       whose tasks to count; unset = endpoint disabled
     STATS_ALLOWED_ORIGINS  comma-separated origins allowed by CORS
@@ -29,13 +32,14 @@ from .. import db
 from ..models import task_status, tasks, users
 
 public_bp = Blueprint("public", __name__, url_prefix="/api/public")
+all_time_bp = Blueprint("all_time", __name__, url_prefix="/api")
 
 LONDON = ZoneInfo("Europe/London")
 STREAK_LOOKBACK_DAYS = 366
 _LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
 
 _lock = threading.Lock()
-_cache = {"key": None, "expires": 0.0, "body": None}
+_cache = {}  # (compute function name, email) -> (expiry in monotonic seconds, body)
 _hits = {}  # client ip -> list of request times (monotonic seconds)
 
 
@@ -133,7 +137,19 @@ def compute_stats(user_id, now_utc):
     }
 
 
+def compute_all_time(user_id, now_utc):
+    """One number that doesn't reset each day: every task marked done."""
+    done_total = db.session.scalar(
+        db.select(func.count(tasks.id)).where(tasks.user_id == user_id, tasks.status == task_status.done)
+    )
+    return {
+        "done_total": done_total,
+        "updated_at": now_utc.astimezone(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
 @public_bp.after_request
+@all_time_bp.after_request
 def _cors(response):
     origin = request.headers.get("Origin", "")
     if _origin_allowed(origin):
@@ -146,6 +162,16 @@ def _cors(response):
 
 @public_bp.route("/stats", methods=["GET", "OPTIONS"])
 def stats():
+    return _respond(compute_stats)
+
+
+@all_time_bp.route("/stats", methods=["GET", "OPTIONS"])
+def all_time_stats():
+    return _respond(compute_all_time)
+
+
+def _respond(compute):
+    """Answer with compute(user_id, now) for the configured user, cached and rate-limited."""
     if request.method == "OPTIONS":
         return "", 204
 
@@ -159,19 +185,19 @@ def stats():
         return response, status
 
     ttl = int(os.environ.get("STATS_CACHE_SECONDS", "60"))
+    key = (compute.__name__, email)
     with _lock:
-        if _cache["key"] == email and _cache["expires"] > time.monotonic():
-            body = _cache["body"]
-        else:
+        expires, body = _cache.get(key, (0.0, None))
+        if expires <= time.monotonic():
             body = None
 
     if body is None:
         user = db.session.scalar(db.select(users).where(func.lower(users.email) == email))
         if user is None:
             return _error("NOT_FOUND", "Not found", 404)
-        body = compute_stats(user.id, _now())
+        body = compute(user.id, _now())
         with _lock:
-            _cache.update(key=email, expires=time.monotonic() + ttl, body=body)
+            _cache[key] = (time.monotonic() + ttl, body)
 
     response = jsonify(body)
     response.headers["Cache-Control"] = f"public, max-age={ttl}"
@@ -181,5 +207,5 @@ def stats():
 def reset_state():
     """Clear the cache and rate-limit table (used by tests)."""
     with _lock:
-        _cache.update(key=None, expires=0.0, body=None)
+        _cache.clear()
         _hits.clear()

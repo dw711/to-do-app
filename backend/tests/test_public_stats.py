@@ -104,6 +104,27 @@ class PublicStatsTestCase(unittest.TestCase):
         body = self._get(utc(2026, 7, 10, 10, 0)).get_json()
         self.assertEqual(body["streak_days"], 4)
 
+    def test_all_time_total_counts_only_the_owners_done_tasks(self):
+        self._task(self.owner_id, done_at=utc(2025, 1, 1, 9, 0))
+        self._task(self.owner_id, done_at=utc(2026, 7, 10, 9, 0))
+        self._task(self.owner_id)  # not done
+        self._task(self.other_id, done_at=utc(2026, 7, 10, 9, 0))
+
+        response = self.client.get("/api/stats", headers={"Origin": "https://duowang.dev"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.get_json()), {"done_total", "updated_at"})
+        self.assertEqual(response.get_json()["done_total"], 2)
+        self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), "https://duowang.dev")
+
+    def test_the_two_endpoints_do_not_share_cached_replies(self):
+        with patch.dict(os.environ, {"STATS_CACHE_SECONDS": "60"}):
+            daily = self.client.get("/api/public/stats").get_json()
+            all_time = self.client.get("/api/stats").get_json()
+            self.assertEqual(self.client.get("/api/public/stats").get_json(), daily)
+        self.assertIn("done_today", daily)
+        self.assertIn("done_total", all_time)
+
     def test_cors_allows_portfolio_and_localhost_only(self):
         now = utc(2026, 7, 10, 12, 0)
         allowed = self._get(now, Origin="https://duowang.dev")
