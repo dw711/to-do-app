@@ -749,3 +749,161 @@
     justify-content: space-between;
   }
 }
+
+/* ---------- Demo mode ---------- */
+
+/* Login page: demo card beside the form on wide screens, above it on phones. */
+.auth-page-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: var(--space-6);
+}
+
+.demo-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-6);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+
+.demo-card h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--grey-8);
+}
+
+.demo-card p {
+  font-size: var(--text-sm);
+  color: var(--grey-7);
+}
+
+.demo-btn {
+  min-height: var(--tap-min);
+  margin-top: var(--space-2);
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+  transition: background-color 160ms ease-out;
+}
+
+.demo-btn:hover,
+.demo-btn:active {
+  background: var(--accent-hover);
+}
+
+/* Board: slim banner pinned to the top of the viewport. */
+.demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: var(--demo-banner-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-1) var(--space-4);
+  background: var(--grey-8);
+  color: var(--grey-0);
+  font-size: var(--text-sm);
+}
+
+.demo-banner-text {
+  text-align: center;
+}
+
+/* Vertical padding enlarges the link's hit area to ~44px; the matching
+   negative margin stops it from making the text line taller. */
+.demo-banner a {
+  padding: 15px 2px;
+  margin: -15px -2px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.demo-reset-btn {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-4);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background-color 160ms ease-out;
+}
+
+.demo-reset-btn:hover {
+  background: rgba(127, 127, 127, 0.25);
+}
+
+/* Keep the sticky top bar below the banner rather than under it. */
+.app-demo .topbar {
+  top: calc(var(--demo-banner-h) + var(--space-3));
+}
+
+/* ---------- Touch targets ---------- */
+
+/* On phones/tablets and touch screens, make every control at least
+   --tap-min tall so it is easy to hit with a finger. */
+@media (max-width: 980px), (pointer: coarse) {
+  .user-actions button,
+  .new-task-btn,
+  .column-add-btn,
+  .modal-actions button,
+  .auth-form button,
+  .auth-form input,
+  .filter-bar input,
+  .filter-bar select,
+  .filter-clear,
+  .tag-create-btn,
+  .board-toast button,
+  .modal input,
+  .modal select,
+  .tag-create-name,
+  .tag-option-toggle {
+    min-height: var(--tap-min);
+  }
+
+  .board-toast button {
+    min-width: var(--tap-min);
+  }
+
+  /* Tag chips: the chip itself gets no padding so the 44px buttons inside
+     don't make it even taller. */
+  .tag-option {
+    padding: 0;
+  }
+
+  .tag-option-remove {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+
+  /* Phones: one compact row (text left, Reset right) so the sticky
+     banner doesn't eat the screen. */
+  .demo-banner {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+  }
+
+  .demo-banner-text {
+    text-align: left;
+  }
+
+  .demo-reset-btn {
+    padding: 0 var(--space-3);
+  }
+}

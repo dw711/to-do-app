@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Board from './Board';
 import TaskModal from './TaskModal';
-import { apiJson } from '../api';
+import DemoBanner from './DemoBanner';
 import { useAuth } from '../AuthContext';
+import { useTasksService } from '../services/tasksService';
 
 // Local-date ISO helper so due filters use the user's calendar day, not UTC.
 function dayOffsetIso(days) {
@@ -26,7 +27,9 @@ function dueRangeParams(dueFilter) {
 }
 
 export default function BoardPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, demo } = useAuth();
+  const service = useTasksService();
+  const [reloadKey, setReloadKey] = useState(0); // bumped to refetch after a demo reset
   const [tasks, setTasks] = useState([]);
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -57,51 +60,46 @@ export default function BoardPage() {
   useEffect(() => {
     const requestId = ++filterRequest.current;
     const controller = new AbortController();
-    const params = new URLSearchParams();
-    const q = debouncedSearch.trim();
-    if (q) params.set('q', q);
-    if (filterTagId) params.set('tag_id', String(filterTagId));
     const range = dueRangeParams(dueFilter);
-    if (range) {
-      if (range.from) params.set('due_from', range.from);
-      if (range.before) params.set('due_before', range.before);
-    }
-    const qs = params.toString();
-    apiJson(qs ? `/api/tasks?${qs}` : '/api/tasks', { signal: controller.signal })
+    const filters = {
+      q: debouncedSearch.trim(),
+      tagId: filterTagId,
+      dueFrom: range?.from,
+      dueBefore: range?.before,
+    };
+    service.listTasks(filters, { signal: controller.signal })
       .then(tasks => { if (requestId === filterRequest.current) setTasks(tasks); })
       .catch(err => { if (requestId === filterRequest.current) setError(err.message); })
       .finally(() => { if (requestId === filterRequest.current) setLoading(false); });
     return () => controller.abort();
-  }, [debouncedSearch, filterTagId, dueFilter]);
+  }, [service, debouncedSearch, filterTagId, dueFilter, reloadKey]);
   useEffect(() => {
-    apiJson('/api/tags').then(setTags).catch(() => {});
-  }, []);
+    service.listTags().then(setTags).catch(() => {});
+  }, [service, reloadKey]);
   const openCreate = (status = 'todo') => { setEditingTask(null); setCreateStatus(status); setModalOpen(true); };
   const openEdit = task => { setEditingTask(task); setModalOpen(true); };
   const closeModal = () => { setModalOpen(false); setEditingTask(null); };
 
   async function handleSubmit(data, tagIds) {
     const editing = Boolean(editingTask);
-    const updated = await apiJson(editing ? `/api/tasks/${editingTask.id}` : '/api/tasks', {
-      method: editing ? 'PATCH' : 'POST', body: JSON.stringify(data),
-    });
+    const updated = editing
+      ? await service.updateTask(editingTask.id, data)
+      : await service.createTask(data);
     setTasks(current => editing ? current.map(task => task.id === updated.id ? updated : task) : [...current, updated]);
     // Tag changes are sent separately, per the design — replace the whole set so the returned task reflects them.
     if (Array.isArray(tagIds)) {
-      const withTags = await apiJson(`/api/tasks/${updated.id}/tags`, {
-        method: 'PUT', body: JSON.stringify({ tag_ids: tagIds }),
-      });
+      const withTags = await service.setTaskTags(updated.id, tagIds);
       setTasks(current => current.map(task => task.id === withTags.id ? withTags : task));
     }
     closeModal();
   }
   async function handleCreateTag(data) {
-    const tag = await apiJson('/api/tags', { method: 'POST', body: JSON.stringify(data) });
+    const tag = await service.createTag(data);
     setTags(current => [...current, tag]);
     return tag;
   }
   async function handleDeleteTag(tagId) {
-    await apiJson(`/api/tags/${tagId}`, { method: 'DELETE' });
+    await service.deleteTag(tagId);
     setTags(current => current.filter(tag => tag.id !== tagId));
     setTasks(current => current.map(task => ({
       ...task,
@@ -109,7 +107,7 @@ export default function BoardPage() {
     })));
   }
   async function handleDelete() {
-    await apiJson(`/api/tasks/${editingTask.id}`, { method: 'DELETE' });
+    await service.deleteTask(editingTask.id);
     setTasks(current => current.filter(task => task.id !== editingTask.id));
     closeModal();
   }
@@ -144,21 +142,27 @@ export default function BoardPage() {
     setTasks(optimisticTasks);
     setMoveError('');
     try {
-      await apiJson(`/api/tasks/${taskId}/move`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: newStatus, position: newPosition }),
-      });
+      await service.moveTask(taskId, newStatus, newPosition);
     } catch (err) {
       setTasks(previousTasks);
       setMoveError(`Couldn't move task: ${err.message}`);
     }
   }
 
+  // Demo only: reseed the local store and refetch everything.
+  async function handleResetDemo() {
+    await service.reset();
+    closeModal();
+    setSearch(''); setFilterTagId(''); setDueFilter('any');
+    setMoveError('');
+    setReloadKey(key => key + 1);
+  }
+
   if (loading) return <div>Loading tasks...</div>;
   if (error) return <div>Error: {error}</div>;
-  return <div className="app">
+  return <>{demo && <DemoBanner onReset={handleResetDemo} />}<div className={`app${demo ? ' app-demo' : ''}`}>
     <header className="topbar"><h1 className="app-name">TaskBoard</h1><div className="user-actions">
-      <span>{user?.display_name}</span><button onClick={logout}>Log out</button>
+      <span>{user?.display_name}</span><button onClick={logout}>{demo ? 'Exit demo' : 'Log out'}</button>
       <button
         type="button"
         className="theme-toggle"
@@ -218,5 +222,5 @@ export default function BoardPage() {
     <Board tasks={tasks} onEditTask={openEdit} onMoveTask={handleMoveTask} onAddTask={openCreate} />
     {/* key remounts the modal per task so its tag selection re-initialises from task.tags */}
     <TaskModal key={editingTask?.id ?? 'new'} isOpen={modalOpen} task={editingTask} defaultStatus={createStatus} onClose={closeModal} onSubmit={handleSubmit} onDelete={handleDelete} tags={tags} onCreateTag={handleCreateTag} onDeleteTag={handleDeleteTag} />
-  </div>;
+  </div></>;
 }

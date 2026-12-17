@@ -81,6 +81,8 @@
   --overlay: rgba(16, 16, 18, 0.55);
   --tag-border: rgba(16, 16, 18, 0.08);
   --width-max: 1440px;
+  --tap-min: 44px;          /* minimum touch-target size (WCAG 2.5.5); raise for larger targets */
+  --demo-banner-h: 52px;    /* demo banner height on desktop; the sticky top bar sits below it */
 
   color-scheme: light;
   font-family: var(--font-sans);

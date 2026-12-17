@@ -6,15 +6,15 @@ import SignupPage from './pages/SignupPage';
 import './App.css';
 
 function ProtectedRoute() {
-  const { token, loading } = useAuth();
+  const { isSignedIn, loading } = useAuth();
   if (loading) return <div>Loading...</div>;
-  return token ? <BoardPage /> : <Navigate to="/login" replace />;
+  return isSignedIn ? <BoardPage /> : <Navigate to="/login" replace />;
 }
 
 function PublicRoute({ children }) {
-  const { token, loading } = useAuth();
+  const { isSignedIn, loading } = useAuth();
   if (loading) return <div>Loading...</div>;
-  return token ? <Navigate to="/board" replace /> : children;
+  return isSignedIn ? <Navigate to="/board" replace /> : children;
 }
 
 export default function App() {

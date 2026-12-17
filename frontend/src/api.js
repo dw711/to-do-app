@@ -1,3 +1,5 @@
+import { isDemoActive } from './services/demoMode';
+
 const TOKEN_KEY = 'taskboard_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -5,6 +7,11 @@ export const setToken = token => localStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 export async function api(path, options = {}) {
+  // Safety net: demo mode must never touch the real backend. The demo data
+  // service doesn't call this, so reaching here in demo mode is a bug.
+  if (isDemoActive()) {
+    throw new Error('Network requests are disabled in demo mode');
+  }
   const headers = new Headers(options.headers || {});
   const token = getToken();
 

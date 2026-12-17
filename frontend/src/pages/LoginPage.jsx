@@ -3,10 +3,10 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 
 export default function LoginPage() {
-  const { token, login } = useAuth();
+  const { isSignedIn, login, startDemo } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
-  if (token) return <Navigate to="/board" replace />;
+  if (isSignedIn) return <Navigate to="/board" replace />;
 
   async function submit(event) {
     event.preventDefault();
@@ -20,8 +20,21 @@ export default function LoginPage() {
     }
   }
 
+  function tryDemo() {
+    startDemo();
+    navigate('/board', { replace: true });
+  }
+
   return (
-    <main className="auth-page">
+    <main className="auth-page auth-page-split">
+      {/* Demo card comes first in the DOM so it sits above the form on phones. */}
+      <section className="demo-card" aria-labelledby="demo-heading">
+        <h2 id="demo-heading">Just looking around?</h2>
+        <p>Explore the full board with sample tasks. Nothing is saved to a server.</p>
+        <button type="button" className="demo-btn" onClick={tryDemo}>
+          Try the demo — no sign-up
+        </button>
+      </section>
       <form className="auth-form" onSubmit={submit}>
         <h1>Log in</h1>
         <input name="email" type="email" placeholder="Email" required autoComplete="email" />
